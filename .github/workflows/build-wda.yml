@@ -11,6 +11,9 @@ jobs:
           repository: appium/WebDriverAgent
           ref: v4.1.4
 
+      - name: Select Xcode 16.2
+        run: sudo xcode-select -s /Applications/Xcode_16.2.app
+
       - name: Build WebDriverAgentRunner (unsigned)
         run: |
           xcodebuild -project WebDriverAgent.xcodeproj \
