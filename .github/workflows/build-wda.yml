@@ -1,0 +1,33 @@
+name: Build WDA (unsigned IPA)
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: appium/WebDriverAgent
+          ref: v4.1.4
+
+      - name: Build WebDriverAgentRunner (unsigned)
+        run: |
+          xcodebuild -project WebDriverAgent.xcodeproj \
+            -scheme WebDriverAgentRunner \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath DerivedData \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+            build
+
+      - name: Package IPA
+        run: |
+          mkdir Payload
+          cp -r DerivedData/Build/Products/Release-iphoneos/WebDriverAgentRunner-Runner.app Payload/
+          zip -r WebDriverAgent.ipa Payload
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wda-ipa
+          path: WebDriverAgent.ipa
