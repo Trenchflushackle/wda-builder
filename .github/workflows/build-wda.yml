@@ -24,6 +24,7 @@ jobs:
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
             GCC_TREAT_WARNINGS_AS_ERRORS=NO COMPILER_INDEX_STORE_ENABLE=NO \
             IPHONEOS_DEPLOYMENT_TARGET=12.0 \
+            OTHER_LDFLAGS='-Wl,-rpath,/Developer/Library/Frameworks' \
             build
 
       - name: Package IPA
@@ -32,6 +33,11 @@ jobs:
           # Force MinimumOSVersion to 12.0 so the installer accepts an iOS 12 device
           plutil -replace MinimumOSVersion -string 12.0 "$APP/Info.plist"
           plutil -replace MinimumOSVersion -string 12.0 "$APP/PlugIns/WebDriverAgentRunner.xctest/Info.plist"
+          # Strip embedded XCTest runtime (iOS 13+ only, breaks iOS 12 dyld) — XCTest comes
+          # from the mounted DeveloperDiskImage via the /Developer/Library/Frameworks rpath.
+          # Also strip dSYM bundles (Sideloadly cannot re-sign them).
+          rm -rf "$APP/Frameworks"
+          find "$APP" -name '*.dSYM' -prune -exec rm -rf {} +
           mkdir Payload
           cp -r "$APP" Payload/
           zip -r WebDriverAgent.ipa Payload
