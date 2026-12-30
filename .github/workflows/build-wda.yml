@@ -11,6 +11,29 @@ jobs:
           repository: appium/WebDriverAgent
           ref: v4.12.0
 
+      - name: Patch WDA for iOS 12
+        run: |
+          # iOS 12's XCTest (14490) has no uniqueMatchingSnapshotWithError:;
+          # fall back to matchingSnapshotsWithError: firstObject (the old API).
+          python3 - << 'PYEOF'
+          p = 'WebDriverAgentLib/Utilities/FBXCodeCompatibility.m'
+          s = open(p).read()
+          old = """- (XCElementSnapshot *)fb_uniqueSnapshotWithError:(NSError **)error
+{
+  return [self uniqueMatchingSnapshotWithError:error];
+}"""
+          new = """- (XCElementSnapshot *)fb_uniqueSnapshotWithError:(NSError **)error
+{
+  if ([self respondsToSelector:@selector(uniqueMatchingSnapshotWithError:)]) {
+    return [self uniqueMatchingSnapshotWithError:error];
+  }
+  return [[self matchingSnapshotsWithError:error] firstObject];
+}"""
+          assert old in s, 'fb_uniqueSnapshotWithError pattern not found'
+          open(p, 'w').write(s.replace(old, new))
+          print('patched FBXCodeCompatibility.m for iOS 12')
+          PYEOF
+
       - name: Select Xcode 16.2
         run: sudo xcode-select -s /Applications/Xcode_16.2.app
 
@@ -33,50 +56,12 @@ jobs:
           # Force MinimumOSVersion to 12.0 so the installer accepts an iOS 12 device
           plutil -replace MinimumOSVersion -string 12.0 "$APP/Info.plist"
           plutil -replace MinimumOSVersion -string 12.0 "$APP/PlugIns/WebDriverAgentRunner.xctest/Info.plist"
-          # Keep the Swift support dylibs (iOS 12 DDI has no libXCTestSwiftSupport) inside
-          # the xctest bundle; strip the embedded XCTest runtime (iOS 13+ only, breaks
-          # iOS 12 dyld — XCTest comes from the mounted DeveloperDiskImage) and dSYMs.
-          XCT="$APP/PlugIns/WebDriverAgentRunner.xctest"
-          mkdir -p "$XCT/Frameworks"
-          SWIFTLIB=$(find "$APP" -name 'libXCTestSwiftSupport.dylib' | head -1)
-          CHECKER=$(find "$APP" -name 'libXCTestChecker.dylib' | head -1)
-          [ -n "$SWIFTLIB" ] && cp -p "$SWIFTLIB" "$XCT/Frameworks/"
-          [ -n "$CHECKER" ] && cp -p "$CHECKER" "$XCT/Frameworks/"
-          echo "swift libs kept:"; ls "$XCT/Frameworks" || true
+          # Strip the embedded XCTest runtime (iOS 13+ only, breaks iOS 12 dyld —
+          # XCTest comes from the mounted DeveloperDiskImage) and dSYMs.
+          # The xctest binary weak-loads libXCTestSwiftSupport (patched locally);
+          # do NOT ship it — it would drag in Testing.framework (iOS 13+ only).
           rm -rf "$APP/Frameworks"
           find "$APP" -name '*.dSYM' -prune -exec rm -rf {} +
-          # iOS 12 dyld: ensure the xctest binary finds its own Frameworks dir
-          install_name_tool -add_rpath "@loader_path/Frameworks" "$XCT/WebDriverAgentRunner" 2>/dev/null || echo "rpath already present"
-          # Lower LC_BUILD_VERSION/LC_VERSION_MIN of the kept dylibs to 12.0
-          python3 - "$XCT/Frameworks" << 'PYEOF'
-          import struct, sys, os
-          def patch(path):
-              d = open(path, 'rb').read()
-              if d[:4] == b'\xCA\xFE\xBA\xBE':
-                  n = struct.unpack('>I', d[4:8])[0]
-                  blobs = [struct.unpack('>IIIII', d[8+i*20:8+i*20+20])[2:4] for i in range(n)]
-              else:
-                  blobs = [(0, len(d))]
-              for o, s in blobs:
-                  b = bytearray(d[o:o+s])
-                  ncmds = struct.unpack('<I', b[16:20])[0]
-                  pos = 32
-                  while pos + 8 <= len(b):
-                      cmd, cmdsize = struct.unpack('<II', b[pos:pos+8])
-                      if cmd == 0x32:    # LC_BUILD_VERSION -> minos 12.0
-                          struct.pack_into('<I', b, pos+12, 0x000C0000)
-                      elif cmd == 0x25:  # LC_VERSION_MIN_IPHONEOS -> 12.0
-                          struct.pack_into('<I', b, pos+4, 0x000C0000)
-                      if cmdsize == 0: break
-                      pos += cmdsize
-                  d = d[:o] + bytes(b) + d[o+s:]
-              open(path, 'wb').write(d)
-          for root, _, files in os.walk(sys.argv[1]):
-              for f in files:
-                  if 'libXCTest' in f:
-                      patch(os.path.join(root, f))
-                      print('patched minos:', f)
-          PYEOF
           mkdir Payload
           cp -r "$APP" Payload/
           zip -r WebDriverAgent.ipa Payload
