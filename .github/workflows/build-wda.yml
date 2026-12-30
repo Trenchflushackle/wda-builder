@@ -18,17 +18,8 @@ jobs:
           python3 - << 'PYEOF'
           p = 'WebDriverAgentLib/Utilities/FBXCodeCompatibility.m'
           s = open(p).read()
-          old = """- (XCElementSnapshot *)fb_uniqueSnapshotWithError:(NSError **)error
-{
-  return [self uniqueMatchingSnapshotWithError:error];
-}"""
-          new = """- (XCElementSnapshot *)fb_uniqueSnapshotWithError:(NSError **)error
-{
-  if ([self respondsToSelector:@selector(uniqueMatchingSnapshotWithError:)]) {
-    return [self uniqueMatchingSnapshotWithError:error];
-  }
-  return [[self matchingSnapshotsWithError:error] firstObject];
-}"""
+          old = '- (XCElementSnapshot *)fb_uniqueSnapshotWithError:(NSError **)error\n{\n  return [self uniqueMatchingSnapshotWithError:error];\n}'
+          new = '- (XCElementSnapshot *)fb_uniqueSnapshotWithError:(NSError **)error\n{\n  if ([self respondsToSelector:@selector(uniqueMatchingSnapshotWithError:)]) {\n    return [self uniqueMatchingSnapshotWithError:error];\n  }\n  return [[self matchingSnapshotsWithError:error] firstObject];\n}'
           assert old in s, 'fb_uniqueSnapshotWithError pattern not found'
           open(p, 'w').write(s.replace(old, new))
           print('patched FBXCodeCompatibility.m for iOS 12')
