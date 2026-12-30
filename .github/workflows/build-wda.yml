@@ -24,6 +24,7 @@ jobs:
           open(p, 'w').write(s.replace(old, new))
           p = 'WebDriverAgentLib/Utilities/FBXCAXClientProxy.m'
           s = open(p).read()
+          s = s.replace('#import "XCUIDevice.h"', '#import "XCUIDevice.h"\n\n@interface XCAXClient_iOS (FBiOS12Legacy)\n- (id)snapshotForElement:(id)element attributes:(NSArray *)attributes parameters:(NSDictionary *)parameters error:(NSError **)error;\n@end')
           old = '  id result = [FBAXClient requestSnapshotForElement:element\n                                         attributes:attributes\n                                         parameters:[parameters copy]\n                                              error:error];'
           new = '  id result;\n  if ([FBAXClient respondsToSelector:@selector(requestSnapshotForElement:attributes:parameters:error:)]) {\n    result = [FBAXClient requestSnapshotForElement:element attributes:attributes parameters:[parameters copy] error:error];\n  } else {\n    result = [FBAXClient snapshotForElement:element attributes:attributes parameters:[parameters copy] error:error];\n  }'
           assert old in s, 'requestSnapshotForElement pattern not found'
