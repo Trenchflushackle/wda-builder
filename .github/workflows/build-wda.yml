@@ -25,8 +25,8 @@ jobs:
           p = 'WebDriverAgentLib/Utilities/FBXCAXClientProxy.m'
           s = open(p).read()
           s = s.replace('#import "XCUIDevice.h"', '#import "XCUIDevice.h"\n\n@interface XCAXClient_iOS (FBiOS12Legacy)\n- (id)snapshotForElement:(id)element attributes:(NSArray *)attributes parameters:(NSDictionary *)parameters error:(NSError **)error;\n@end')
-          old = '  id result = [FBAXClient requestSnapshotForElement:element\n                                         attributes:attributes\n                                         parameters:[parameters copy]\n                                              error:error];'
-          new = '  id result;\n  if ([FBAXClient respondsToSelector:@selector(requestSnapshotForElement:attributes:parameters:error:)]) {\n    result = [FBAXClient requestSnapshotForElement:element attributes:attributes parameters:[parameters copy] error:error];\n  } else {\n    result = [FBAXClient snapshotForElement:element attributes:attributes parameters:[parameters copy] error:error];\n  }'
+          old = '  id result = [FBAXClient requestSnapshotForElement:element\n                                         attributes:attributes\n                                         parameters:[parameters copy]\n                                              error:error];\n  id<FBXCElementSnapshot> snapshot = [result valueForKey:@"_rootElementSnapshot"];\n  return nil == snapshot ? result : snapshot;'
+          new = '  if ([FBAXClient respondsToSelector:@selector(requestSnapshotForElement:attributes:parameters:error:)]) {\n    id result = [FBAXClient requestSnapshotForElement:element attributes:attributes parameters:[parameters copy] error:error];\n    id<FBXCElementSnapshot> snapshot = [result valueForKey:@"_rootElementSnapshot"];\n    return nil == snapshot ? result : snapshot;\n  }\n  return [FBAXClient snapshotForElement:element attributes:attributes parameters:[parameters copy] error:error];'
           assert old in s, 'requestSnapshotForElement pattern not found'
           open(p, 'w').write(s.replace(old, new))
           print('patched FBXCodeCompatibility.m + FBXCAXClientProxy.m for iOS 12')
