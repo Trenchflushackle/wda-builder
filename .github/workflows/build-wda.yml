@@ -22,7 +22,13 @@ jobs:
           new = '- (XCElementSnapshot *)fb_uniqueSnapshotWithError:(NSError **)error\n{\n  if ([self respondsToSelector:@selector(uniqueMatchingSnapshotWithError:)]) {\n    return [self uniqueMatchingSnapshotWithError:error];\n  }\n  return [[self matchingSnapshotsWithError:error] firstObject];\n}'
           assert old in s, 'fb_uniqueSnapshotWithError pattern not found'
           open(p, 'w').write(s.replace(old, new))
-          print('patched FBXCodeCompatibility.m for iOS 12')
+          p = 'WebDriverAgentLib/Utilities/FBXCAXClientProxy.m'
+          s = open(p).read()
+          old = '  id result = [FBAXClient requestSnapshotForElement:element\n                                         attributes:attributes\n                                         parameters:[parameters copy]\n                                              error:error];'
+          new = '  id result;\n  if ([FBAXClient respondsToSelector:@selector(requestSnapshotForElement:attributes:parameters:error:)]) {\n    result = [FBAXClient requestSnapshotForElement:element attributes:attributes parameters:[parameters copy] error:error];\n  } else {\n    result = [FBAXClient snapshotForElement:element attributes:attributes parameters:[parameters copy] error:error];\n  }'
+          assert old in s, 'requestSnapshotForElement pattern not found'
+          open(p, 'w').write(s.replace(old, new))
+          print('patched FBXCodeCompatibility.m + FBXCAXClientProxy.m for iOS 12')
           PYEOF
 
       - name: Select Xcode 16.2
