@@ -48,7 +48,7 @@ jobs:
           # iOS 12 dyld: ensure the xctest binary finds its own Frameworks dir
           install_name_tool -add_rpath "@loader_path/Frameworks" "$XCT/WebDriverAgentRunner" 2>/dev/null || echo "rpath already present"
           # Lower LC_BUILD_VERSION/LC_VERSION_MIN of the kept dylibs to 12.0
-          python3 - << 'PYEOF'
+          python3 - "$XCT/Frameworks" << 'PYEOF'
           import struct, sys, os
           def patch(path):
               d = open(path, 'rb').read()
